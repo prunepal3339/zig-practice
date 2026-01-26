@@ -14,3 +14,7 @@ A simple terminal based chess viewer application.
 HTTP Server
 ------
 A HTTP Server in Zig using POSIX Socket built from scratch.
+
+Base64 Encoding/Decoding
+----
+A simple base64 encoder/decoder implementation in Zig.
