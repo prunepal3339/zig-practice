@@ -41,6 +41,15 @@ pub const Base64 = struct {
         }
         return output;
     }
+    fn _char_index(self: Base64, ch: u8) !u8 {
+        if (ch == '=') return 64; // internally used by decoder to ignore padding.
+        for (self._table, 0..) |item, idx| {
+            if (item == ch) {
+                return @as(u8, @intCast(idx));
+            }
+        }
+        return error.UnsupportedCharacter;
+    }
     pub fn decode(self: Base64, allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
         if (input.len == 0) {
             return "";
@@ -48,7 +57,23 @@ pub const Base64 = struct {
         const n_out = try _calc_decode_length(input);
 
         const output = try allocator.alloc(u8, n_out);
-        _ = self;
+        errdefer allocator.free(output);
+        var buf = [_]u8{ 0, 0, 0, 0 };
+        var count: u8 = 0;
+        var o: usize = 0;
+        for (input) |ch| {
+            const idx = try self._char_index(ch);
+            buf[count] = idx;
+            count += 1;
+            if (count == 4) {
+                output[o] = (buf[0] << 2) | (buf[1] >> 4);
+                if (buf[2] != 64) output[o + 1] = (buf[1] << 4) | (buf[2] >> 2);
+                if (buf[3] != 64) output[o + 2] = (buf[2] << 6) | buf[3];
+                o += 3;
+                count = 0;
+            }
+        }
+
         return output;
     }
 };
@@ -162,4 +187,32 @@ test "base64 strict decode rejects invalid lengths" {
             _calc_decode_length(input),
         );
     }
+}
+test "base64 decodes known values" {
+    const base64 = Base64.init();
+
+    const cases = [_]struct {
+        input: []const u8,
+        expected: []const u8,
+    }{
+        .{ .input = "", .expected = "" },
+        .{ .input = "TQ==", .expected = "M" },
+        .{ .input = "TWE=", .expected = "Ma" },
+        .{ .input = "TWFu", .expected = "Man" },
+        .{ .input = "SGVsbG8=", .expected = "Hello" },
+    };
+
+    for (cases) |case| {
+        const out = try base64.decode(std.testing.allocator, case.input);
+        defer std.testing.allocator.free(out);
+
+        try std.testing.expectEqualStrings(case.expected, out);
+    }
+}
+test "base64 decode rejects unsupported characters" {
+    const base64 = Base64.init();
+    try std.testing.expectError(
+        error.UnsupportedCharacter,
+        base64.decode(std.testing.allocator, "SGVsbG8$"),
+    ); // no free for errors. <3
 }
