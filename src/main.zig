@@ -1,4 +1,7 @@
-const std = @import("std");
-pub fn main() !void {
-    std.debug.print("Hello zigglers!", .{});
+const c = @cImport({
+    @cInclude("stdio.h");
+});
+
+pub fn main() void {
+    _ = c.printf("Hello from C!\n");
 }
